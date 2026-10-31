@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import DateField from '@/components/ui/DateField';
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, FlatList, Modal, Alert, Platform } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import { Ionicons } from '@expo/vector-icons';
@@ -64,12 +65,12 @@ export function Historique({ transactions, comptes, categories, sousCategories, 
 
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Date début</Text>
-            <TextInput style={styles.input} value={filtres.dateDebut} onChangeText={(v) => setFiltres({...filtres, dateDebut: v})} placeholder="AAAA-MM-JJ" placeholderTextColor="#8a93a3" {...(Platform.OS === 'web' ? { type: 'date' } as any : {})} />
+            <DateField value={filtres.dateDebut} onChange={(v) => setFiltres({...filtres, dateDebut: v})} placeholder="Du…" clearable />
           </View>
 
           <View style={styles.inputGroup}>
             <Text style={styles.label}>Date fin</Text>
-            <TextInput style={styles.input} value={filtres.dateFin} onChangeText={(v) => setFiltres({...filtres, dateFin: v})} placeholder="AAAA-MM-JJ" placeholderTextColor="#8a93a3" {...(Platform.OS === 'web' ? { type: 'date' } as any : {})} />
+            <DateField value={filtres.dateFin} onChange={(v) => setFiltres({...filtres, dateFin: v})} placeholder="Au…" clearable />
           </View>
 
           <View style={styles.inputGroup}>
@@ -166,7 +167,7 @@ export function Historique({ transactions, comptes, categories, sousCategories, 
             <View style={styles.modalContent}>
               <Text style={styles.sectionTitle}>Modifier la transaction</Text>
               
-              <View style={styles.inputGroup}><Text style={styles.label}>Date</Text><TextInput style={styles.input} value={txEnEdition.date_operation} onChangeText={(t) => setTxEnEdition({...txEnEdition, date_operation: t})} {...(Platform.OS === 'web' ? { type: 'date' } as any : {})} /></View>
+              <View style={styles.inputGroup}><Text style={styles.label}>Date</Text><DateField value={txEnEdition.date_operation} onChange={(v) => setTxEnEdition({...txEnEdition, date_operation: v})} /></View>
               <View style={styles.inputGroup}><Text style={styles.label}>Libellé</Text><TextInput style={styles.input} value={txEnEdition.libelle} onChangeText={(t) => setTxEnEdition({...txEnEdition, libelle: t})} /></View>
               <View style={styles.inputGroup}><Text style={styles.label}>Montant</Text><TextInput style={styles.input} value={String(txEnEdition.montant)} keyboardType="numeric" onChangeText={(t) => setTxEnEdition({...txEnEdition, montant: t})} /></View>
               

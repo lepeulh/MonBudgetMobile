@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import DateField from '@/components/ui/DateField';
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, FlatList, Modal, Platform } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 
@@ -33,11 +34,11 @@ export function PlanificationsFiltres({ filtres, setFiltres, comptes, categories
       <View style={styles.formRow}>
         <View style={styles.inputGroup}>
           <Text style={styles.label}>Date début</Text>
-          <TextInput style={styles.input} placeholder="AAAA-MM-JJ" value={filtres.dateDebut} onChangeText={(t) => setFiltres({...filtres, dateDebut: t})} placeholderTextColor="#8a93a3" {...(Platform.OS === 'web' ? { type: 'date' } as any : {})} />
+          <DateField value={filtres.dateDebut} onChange={(v) => setFiltres({...filtres, dateDebut: v})} placeholder="Du…" clearable />
         </View>
         <View style={styles.inputGroup}>
           <Text style={styles.label}>Date fin</Text>
-          <TextInput style={styles.input} placeholder="AAAA-MM-JJ" value={filtres.dateFin} onChangeText={(t) => setFiltres({...filtres, dateFin: t})} placeholderTextColor="#8a93a3" {...(Platform.OS === 'web' ? { type: 'date' } as any : {})} />
+          <DateField value={filtres.dateFin} onChange={(v) => setFiltres({...filtres, dateFin: v})} placeholder="Au…" clearable />
         </View>
       </View>
       
@@ -95,6 +96,7 @@ export function PlanificationsFiltres({ filtres, setFiltres, comptes, categories
 
 export function PlanificationsTable({ donnees, comptes, categories, sousCategories }: any) {
   const [occurrenceASolder, setOccurrenceASolder] = useState<any>(null);
+  const [dateExecution, setDateExecution] = useState('');
 
   return (
     <View style={{ flex: 1 }}>
@@ -112,7 +114,7 @@ export function PlanificationsTable({ donnees, comptes, categories, sousCategori
               <Text style={[styles.txMontant, item.montant < 0 ? styles.txNegative : styles.txPositive]}>
                 {item.montant > 0 ? '+' : ''}{item.montant.toFixed(2)} €
               </Text>
-              <TouchableOpacity style={styles.solderBtn} onPress={() => setOccurrenceASolder(item)}><Text style={styles.solderBtnText}>Solder</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.solderBtn} onPress={() => { setOccurrenceASolder(item); setDateExecution(item.datePrevue); }}><Text style={styles.solderBtnText}>Solder</Text></TouchableOpacity>
             </View>
           </View>
         )}
@@ -127,7 +129,7 @@ export function PlanificationsTable({ donnees, comptes, categories, sousCategori
               <Text style={styles.filterDesc}>Planifié : {occurrenceASolder.libelle} ({occurrenceASolder.montant.toFixed(2)} € le {occurrenceASolder.datePrevue})</Text>
 
               <View style={styles.formRow}>
-                <View style={styles.inputGroup}><Text style={styles.label}>Date d'exécution</Text><TextInput style={styles.input} defaultValue={occurrenceASolder.datePrevue} placeholderTextColor="#8a93a3" {...(Platform.OS === 'web' ? { type: 'date' } as any : {})} /></View>
+                <View style={styles.inputGroup}><Text style={styles.label}>Date d'exécution</Text><DateField value={dateExecution} onChange={setDateExecution} /></View>
                 <View style={styles.inputGroup}><Text style={styles.label}>Montant réel</Text><TextInput style={styles.input} defaultValue={Math.abs(occurrenceASolder.montant).toString()} keyboardType="numeric" placeholderTextColor="#8a93a3" /></View>
               </View>
               <View style={styles.inputGroup}><Text style={styles.label}>Compte impacté</Text><TextInput style={styles.input} defaultValue={occurrenceASolder.compte} placeholderTextColor="#8a93a3" /></View>

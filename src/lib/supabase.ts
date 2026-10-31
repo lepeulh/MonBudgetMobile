@@ -40,6 +40,7 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     storage: customStorage,
     autoRefreshToken: true,
     persistSession: true,
-    detectSessionInUrl: false,
+    // Le lien de récupération revient avec les jetons dans l’URL sur le web.
+    detectSessionInUrl: Platform.OS === 'web',
   },
 });

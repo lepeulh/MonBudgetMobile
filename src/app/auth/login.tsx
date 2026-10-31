@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Alert, StyleSheet, View, Text, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { Alert, StyleSheet, View, Text, TextInput, TouchableOpacity, ActivityIndicator, Platform } from 'react-native';
 import { supabase } from '../../lib/supabase';
 
 export default function LoginScreen() {
@@ -35,6 +35,26 @@ export default function LoginScreen() {
       Alert.alert('Vérification', 'Veuillez vérifier vos emails pour confirmer votre compte.');
     }
     setLoading(false);
+  }
+
+  async function sendPasswordReset() {
+    if (!email.trim()) {
+      Alert.alert('Adresse e-mail requise', 'Saisis ton adresse e-mail pour recevoir le lien de réinitialisation.');
+      return;
+    }
+
+    setLoading(true);
+    const redirectTo = Platform.OS === 'web'
+      ? `${window.location.origin}/auth/reset-password`
+      : 'monbudgetmobile://auth/reset-password';
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
+    setLoading(false);
+
+    if (error) {
+      Alert.alert('Erreur', error.message);
+    } else {
+      Alert.alert('E-mail envoyé', 'Si un compte correspond à cette adresse, tu recevras un lien pour choisir un nouveau mot de passe.');
+    }
   }
 
   return (
@@ -80,6 +100,10 @@ export default function LoginScreen() {
           onPress={signUpWithEmail}
         >
           <Text style={styles.secondaryButtonText}>Créer un compte</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity disabled={loading} onPress={sendPasswordReset}>
+          <Text style={styles.resetLink}>Mot de passe oublié ?</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -145,5 +169,11 @@ const styles = StyleSheet.create({
     color: '#8a93a3',
     fontSize: 16,
     fontWeight: '600',
+  },
+  resetLink: {
+    color: '#c08a2d',
+    fontSize: 14,
+    textAlign: 'center',
+    paddingVertical: 8,
   },
 });

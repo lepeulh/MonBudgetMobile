@@ -1,3 +1,4 @@
+import '@/lib/alert-web';
 import { supabase } from '@/lib/supabase';
 import { Session } from '@supabase/supabase-js';
 import { DarkTheme, DefaultTheme, Slot, ThemeProvider, useRouter, useSegments } from 'expo-router';
@@ -35,11 +36,12 @@ export default function RootLayout() {
     if (!isInitialized) return;
 
     const inAuthGroup = segments[0] === 'auth';
+    const isPasswordResetRoute = segments[0] === 'auth' && segments[1] === 'reset-password';
 
     if (!session && !inAuthGroup) {
       // Non connecté et pas sur la page login -> Expulsion vers le login
       router.replace('/auth/login');
-    } else if (session && inAuthGroup) {
+    } else if (session && inAuthGroup && !isPasswordResetRoute) {
       // Connecté mais sur la page login -> Redirection vers le tableau de bord
       router.replace('/');
     }

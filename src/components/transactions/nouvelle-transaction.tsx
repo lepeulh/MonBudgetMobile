@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
+import DateField from '@/components/ui/DateField';
+import { aujourdhuiIso } from '@/lib/dates';
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, FlatList, Platform } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 
 export type TypeTx = 'DEPENSE' | 'REVENU' | 'TRANSFERT';
 
 export function NouvelleTransactionForm({ typeTx, setTypeTx, comptes, categories, sousCategories, onSave }: any) {
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
+  const [date, setDate] = useState(aujourdhuiIso());
   const [montant, setMontant] = useState('');
   const [compteId, setCompteId] = useState('');
   const [compteSourceId, setCompteSourceId] = useState('');
@@ -36,14 +38,7 @@ export function NouvelleTransactionForm({ typeTx, setTypeTx, comptes, categories
       <View style={styles.formRow}>
         <View style={styles.inputGroup}>
           <Text style={styles.label}>Date</Text>
-          <TextInput 
-            style={styles.input} 
-            value={date} 
-            onChangeText={setDate}
-            placeholder="AAAA-MM-JJ"
-            placeholderTextColor="#8a93a3" 
-            {...(Platform.OS === 'web' ? { type: 'date' } as any : {})} 
-          />
+          <DateField value={date} onChange={setDate} />
         </View>
         <View style={styles.inputGroup}>
           <Text style={styles.label}>Montant</Text>

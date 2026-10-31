@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import DateField from '@/components/ui/DateField';
+import { aujourdhuiIso } from '@/lib/dates';
 import { View, Text, StyleSheet, TouchableOpacity, TextInput, FlatList, ScrollView, Platform, Alert } from 'react-native';
 import { Picker } from '@react-native-picker/picker';
 import { Ionicons } from '@expo/vector-icons';
@@ -14,7 +16,9 @@ export default function PlanificationsScreen() {
   const [planifications, setPlanifications] = useState<any[]>([]);
 
   const [typeTx, setTypeTx] = useState<TypeTx>('DEPENSE');
-  const [dateDebut, setDateDebut] = useState(new Date().toISOString().split('T')[0]);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  const [dateDebut, setDateDebut] = useState(aujourdhuiIso());
   const [dateFin, setDateFin] = useState('');
   const [frequence, setFrequence] = useState<Frequence>('MENSUELLE');
   const [frequenceJours, setFrequenceJours] = useState('');
@@ -54,29 +58,27 @@ export default function PlanificationsScreen() {
     }
   }
 
- const handleSave = async () => {
+  const handleSave = async () => {
     try {
-      console.log("=== DÉBUT DE L'ENREGISTREMENT ===");
-      
-      const { data: { user }, error: authError } = await supabase.auth.getUser();
-      console.log("1. Statut Utilisateur :", user ? user.id : "Non connecté", authError);
-      
-      if (!user) return Alert.alert("Erreur", "Vous devez être connecté.");
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return Alert.alert('Erreur', 'Vous devez être connecté.');
 
-      const montantSaisi = Math.abs(Number(montant));
-      if (!montantSaisi || isNaN(montantSaisi)) return Alert.alert("Erreur", "Veuillez saisir un montant valide.");
-      if (!dateDebut) return Alert.alert("Erreur", "La date de début est obligatoire.");
-      if (!libelle.trim()) return Alert.alert("Erreur", "Le libellé est obligatoire.");
+      // Accepte la virgule française (12,50) comme le point (12.50)
+      const montantSaisi = Math.abs(Number(montant.replace(',', '.')));
+      if (!montantSaisi || isNaN(montantSaisi)) return Alert.alert('Erreur', 'Veuillez saisir un montant valide.');
+      if (!dateDebut) return Alert.alert('Erreur', 'La date de début est obligatoire.');
+      if (dateFin && dateFin < dateDebut) return Alert.alert('Erreur', 'La date de fin doit être postérieure à la date de début.');
+      if (!libelle.trim()) return Alert.alert('Erreur', 'Le libellé est obligatoire.');
+      if (frequence === 'X_JOURS' && !(Number(frequenceJours) > 0)) return Alert.alert('Erreur', 'Indiquez un nombre de jours supérieur à 0.');
 
       if (typeTx === 'TRANSFERT') {
-        if (!compteSourceId || !compteCibleId) return Alert.alert("Erreur", "Veuillez sélectionner les deux comptes pour le transfert.");
-      } else {
-        if (!compteId) return Alert.alert("Erreur", "Veuillez sélectionner un compte.");
+        if (!compteSourceId || !compteCibleId) return Alert.alert('Erreur', 'Veuillez sélectionner les deux comptes pour le transfert.');
+        if (compteSourceId === compteCibleId) return Alert.alert('Erreur', 'Les comptes source et cible doivent être différents.');
+      } else if (!compteId) {
+        return Alert.alert('Erreur', 'Veuillez sélectionner un compte.');
       }
 
-      // Préparation des données exactement comme attendu par la base
-      const payload = {
-        user_id: user.id,
+      const donnees = {
         nom: libelle.trim(),
         type_operation: typeTx,
         date_debut: dateDebut,
@@ -89,32 +91,72 @@ export default function PlanificationsScreen() {
         categorie_id: typeTx === 'TRANSFERT' ? null : (categorieId || null),
         sous_categorie_id: typeTx === 'TRANSFERT' ? null : (sousCategorieId || null),
         note: note.trim() || null,
-        actif: true
       };
 
-      console.log("2. Données envoyées à Supabase :", JSON.stringify(payload, null, 2));
-
-      const reponse = await supabase.from('planifications').insert([payload]);
-      console.log("3. Réponse complète de Supabase :", reponse);
-
-      if (reponse.error) {
-        console.error("4. ERREUR SUPABASE :", reponse.error);
-        throw reponse.error;
+      if (editingId) {
+        // MODIFICATION : on met à jour la ligne existante
+        const { data, error } = await supabase.from('planifications').update(donnees).eq('id', editingId).select();
+        if (error) throw error;
+        if (!data || data.length === 0) throw new Error("Aucune planification n'a été modifiée.");
+        Alert.alert('Succès', 'La planification a été mise à jour.');
+      } else {
+        // CRÉATION
+        const { error } = await supabase.from('planifications').insert([{ ...donnees, user_id: user.id, actif: true }]);
+        if (error) throw error;
+        Alert.alert('Succès', 'La planification a été enregistrée.');
       }
 
-      console.log("=== SUCCÈS ===");
-      Alert.alert("Succès", "La planification a été enregistrée avec succès.");
       handleResetForm();
-      chargerDonnees(); 
-
+      chargerDonnees();
     } catch (error: any) {
-      console.error("=== EXCEPTION ATTRAPÉE ===", error);
-      Alert.alert("Détail de l'erreur", error.message || JSON.stringify(error));
+      Alert.alert('Erreur', error.message || JSON.stringify(error));
     }
   };
 
+  // Charge une planification dans le formulaire pour la modifier
+  const demarrerEdition = (p: any) => {
+    setEditingId(p.id);
+    setTypeTx(p.type_operation);
+    setDateDebut(p.date_debut);
+    setDateFin(p.date_fin || '');
+    setFrequence(p.frequence);
+    setFrequenceJours(p.frequence_jours ? String(p.frequence_jours) : '');
+    setMontant(String(p.montant));
+    if (p.type_operation === 'TRANSFERT') {
+      setCompteSourceId(p.compte_id || ''); setCompteCibleId(p.compte_cible_id || ''); setCompteId('');
+    } else {
+      setCompteId(p.compte_id || ''); setCompteSourceId(''); setCompteCibleId('');
+    }
+    setCategorieId(p.categorie_id || '');
+    setSousCategorieId(p.sous_categorie_id || '');
+    setLibelle(p.nom || '');
+    setNote(p.note || '');
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  };
+
+  // « Annuler » = désactiver la planification (rien n'est supprimé de la base)
+  const annulerPlanification = (p: any) => {
+    Alert.alert(
+      'Annuler la planification',
+      `Désactiver « ${p.nom} » ? Les transactions déjà enregistrées ne sont pas modifiées.`,
+      [
+        { text: 'Non', style: 'cancel' },
+        {
+          text: 'Oui, annuler',
+          style: 'destructive',
+          onPress: async () => {
+            const { error } = await supabase.from('planifications').update({ actif: false }).eq('id', p.id);
+            if (error) return Alert.alert('Erreur', error.message);
+            if (editingId === p.id) handleResetForm();
+            chargerDonnees();
+          },
+        },
+      ]
+    );
+  };
+
   const handleResetForm = () => {
-    setTypeTx('DEPENSE'); setDateDebut(new Date().toISOString().split('T')[0]); setDateFin(''); setFrequence('MENSUELLE');
+    setEditingId(null); setTypeTx('DEPENSE'); setDateDebut(aujourdhuiIso()); setDateFin(''); setFrequence('MENSUELLE');
     setFrequenceJours(''); setMontant(''); setCompteId(''); setCompteSourceId(''); setCompteCibleId(''); 
     setCategorieId(''); setSousCategorieId(''); setLibelle(''); setNote('');
   };
@@ -132,6 +174,7 @@ export default function PlanificationsScreen() {
 
   const planificationsAffichees = useMemo(() => {
     let result = planifications.filter(p => {
+      if (p.actif === false) return false; // planifications annulées
       if (filtres.dateDebut && p.date_debut < filtres.dateDebut) return false;
       if (filtres.dateFin && p.date_debut > filtres.dateFin) return false;
       if (filtres.type && p.type_operation !== filtres.type) return false;
@@ -157,14 +200,14 @@ export default function PlanificationsScreen() {
   }, [planifications, filtres, tri]);
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
+    <ScrollView ref={scrollRef} style={styles.container} contentContainerStyle={styles.scrollContent}>
       <View style={styles.header}>
         <Text style={styles.pageTitle}>Planifications</Text>
         <Text style={styles.indication}>Créez et consultez vos transactions planifiées.</Text>
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.cardTitle}>Nouvelle planification</Text>
+        <Text style={styles.cardTitle}>{editingId ? 'Modifier la planification' : 'Nouvelle planification'}</Text>
         
         <View style={styles.row}>
           <View style={styles.fieldCol}>
@@ -179,11 +222,11 @@ export default function PlanificationsScreen() {
           </View>
           <View style={styles.fieldCol}>
             <Text style={styles.label}>Date début</Text>
-            <TextInput style={styles.input} value={dateDebut} onChangeText={setDateDebut} placeholder="jj/mm/aaaa" placeholderTextColor="#8a93a3" {...(Platform.OS === 'web' ? { type: 'date' } as any : {})} />
+            <DateField value={dateDebut} onChange={setDateDebut} />
           </View>
           <View style={styles.fieldCol}>
             <Text style={styles.label}>Date fin</Text>
-            <TextInput style={styles.input} value={dateFin} onChangeText={setDateFin} placeholder="Optionnel" placeholderTextColor="#8a93a3" {...(Platform.OS === 'web' ? { type: 'date' } as any : {})} />
+            <DateField value={dateFin} onChange={setDateFin} placeholder="Optionnel" clearable />
           </View>
           <View style={styles.fieldCol}>
             <Text style={styles.label}>Fréquence</Text>
@@ -272,10 +315,10 @@ export default function PlanificationsScreen() {
 
         <View style={styles.formActions}>
           <TouchableOpacity style={styles.btnSecondary} onPress={handleResetForm}>
-            <Text style={styles.btnSecondaryText}>Réinitialiser</Text>
+            <Text style={styles.btnSecondaryText}>{editingId ? 'Annuler la modification' : 'Réinitialiser'}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.btnPrimary} onPress={handleSave}>
-            <Text style={styles.btnPrimaryText}>Enregistrer la planification</Text>
+            <Text style={styles.btnPrimaryText}>{editingId ? 'Mettre à jour la planification' : 'Enregistrer la planification'}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -286,11 +329,11 @@ export default function PlanificationsScreen() {
         <View style={[styles.row, styles.filtersRow]}>
           <View style={styles.fieldCol}>
             <Text style={styles.label}>Du</Text>
-            <TextInput style={styles.input} value={filtres.dateDebut} onChangeText={(v) => setFiltres({...filtres, dateDebut: v})} placeholder="jj/mm/aaaa" placeholderTextColor="#8a93a3" {...(Platform.OS === 'web' ? { type: 'date' } as any : {})} />
+            <DateField value={filtres.dateDebut} onChange={(v) => setFiltres({...filtres, dateDebut: v})} placeholder="Du…" clearable />
           </View>
           <View style={styles.fieldCol}>
             <Text style={styles.label}>Au</Text>
-            <TextInput style={styles.input} value={filtres.dateFin} onChangeText={(v) => setFiltres({...filtres, dateFin: v})} placeholder="jj/mm/aaaa" placeholderTextColor="#8a93a3" {...(Platform.OS === 'web' ? { type: 'date' } as any : {})} />
+            <DateField value={filtres.dateFin} onChange={(v) => setFiltres({...filtres, dateFin: v})} placeholder="Au…" clearable />
           </View>
           <View style={styles.fieldCol}>
             <Text style={styles.label}>Type</Text>
@@ -376,11 +419,11 @@ export default function PlanificationsScreen() {
                     <Text style={[styles.td, { width: 100, textAlign: 'right', fontWeight: 'bold', color: '#e8edf4' }]}>{Number(item.montant).toFixed(2)}</Text>
                     <Text style={[styles.td, { width: 100, textAlign: 'center', fontSize: 11 }]}>{item.frequence}</Text>
                     <View style={[styles.td, { width: 160, flexDirection: 'row', gap: 8, justifyContent: 'center' }]}>
-                      <TouchableOpacity style={styles.actionBtn}>
+                      <TouchableOpacity style={styles.actionBtn} onPress={() => demarrerEdition(item)}>
                         <Ionicons name="pencil" size={14} color="#c08a2d" />
                         <Text style={styles.actionBtnTextEdit}>Modifier</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity style={styles.actionBtn}>
+                      <TouchableOpacity style={styles.actionBtn} onPress={() => annulerPlanification(item)}>
                         <Ionicons name="close" size={14} color="#ef4444" />
                         <Text style={styles.actionBtnTextDelete}>Annuler</Text>
                       </TouchableOpacity>
